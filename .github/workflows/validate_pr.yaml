@@ -2,15 +2,17 @@ name: "Validate"
 
 on:
   pull_request_target:
-   types: [opened, labeled, unlabeled, synchronize]
+    types: [opened, labeled, unlabeled, synchronize]
 
 jobs:
   validate-labels:
     name: With PR label action
     runs-on: ubuntu-latest
     steps:
+      # pull_request_target only reads the PR metadata; this workflow must
+      # never check out or run code from the pull request.
       - name: PR Label Validation
-        uses: jesusvasquez333/verify-pr-label-action@v1.4.0
+        uses: jesusvasquez333/verify-pr-label-action@657d111bbbe13e22bbd55870f1813c699bde1401  # v1.4.0
         with:
           github-token: '${{ secrets.GITHUB_TOKEN }}'
           valid-labels: 'bug, enhancement'
