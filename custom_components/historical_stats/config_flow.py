@@ -2,17 +2,22 @@
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.helpers import translation
 from homeassistant.helpers.selector import (
     EntitySelector,
     NumberSelector,
     SelectSelector,
 )
-from homeassistant.helpers import translation
 
 from .const import DOMAIN
 
 # Available statistic types
 STAT_TYPES = ["value_at", "min", "max", "mean", "total", "sum"]
+
+
+def _suggested(value):
+    """Pre-fill a form field with a stored value, without making it a default."""
+    return {"suggested_value": value} if value is not None else {}
 
 
 class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -152,8 +157,8 @@ class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, config_entry):
-        self.config_entry = config_entry
-        # Copy list so we can edit before saving
+        # config_entry is a read-only property on OptionsFlow since HA 2025.12;
+        # the base class resolves it from the flow handler.
         self.points = list(config_entry.options.get("points", []))
         self._current_step = "init"
         self._edit_index = None
@@ -165,12 +170,12 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
         """Load translations based on the configured language."""
         if self._translations_loaded:
             return
-        lang = self.config_entry.hass.config.language
+        lang = self.hass.config.language
         stat_type_strings = await translation.async_get_translations(
-            self.config_entry.hass, lang, "stat_type", integrations=[DOMAIN]
+            self.hass, lang, "stat_type", integrations=[DOMAIN]
         )
         time_unit_strings = await translation.async_get_translations(
-            self.config_entry.hass, lang, "time_unit", integrations=[DOMAIN]
+            self.hass, lang, "time_unit", integrations=[DOMAIN]
         )
         self.stat_type_labels = {
             key.split(".")[-1]: value for key, value in stat_type_strings.items()
@@ -191,26 +196,26 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
         choices = [
             {"value": str(i), "label": lbl} for i, lbl in enumerate(point_labels)
         ]
-        schema = vol.Schema(
-            {
-                vol.Optional("add_point", default=False): bool,
-                vol.Optional("remove_indices", default=[]): SelectSelector(
-                    {"options": choices, "multiple": True, "mode": "list"}
-                )
-                if choices
-                else [],
-                vol.Optional("edit_index"): SelectSelector(
-                    {"options": choices, "multiple": False}
-                )
-                if choices
-                else str,
-                vol.Optional("finish", default=True): bool,
-            }
-        )
+        schema_fields = {
+            vol.Optional("add_point", default=False): bool,
+            vol.Optional("finish", default=True): bool,
+        }
+        # Only offer point selection when there is at least one point.
+        if choices:
+            schema_fields[vol.Optional("remove_indices", default=[])] = SelectSelector(
+                {"options": choices, "multiple": True, "mode": "list"}
+            )
+            schema_fields[vol.Optional("edit_index")] = SelectSelector(
+                {"options": choices, "multiple": False}
+            )
+        schema = vol.Schema(schema_fields)
         if user_input:
-            # Handle remove (can remove multiple indices)
+            # Handle remove (can remove multiple indices); sort numerically so
+            # that "10" is removed before "9".
             if user_input.get("remove_indices"):
-                for idx_str in sorted(user_input["remove_indices"], reverse=True):
+                for idx_str in sorted(
+                    user_input["remove_indices"], key=int, reverse=True
+                ):
                     idx = int(idx_str)
                     if 0 <= idx < len(self.points):
                         self.points.pop(idx)
@@ -324,7 +329,10 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
                         }
                     ),
                     vol.Optional("time_value", default=point.get("time_value", 1)): int,
-                    vol.Optional("time_unit_to"): SelectSelector(
+                    vol.Optional(
+                        "time_unit_to",
+                        description=_suggested(point.get("time_unit_to")),
+                    ): SelectSelector(
                         {
                             "options": [
                                 {"value": v, "label": self.time_units[v]}
@@ -334,7 +342,8 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
                         }
                     ),
                     vol.Optional(
-                        "time_value_to", default=point.get("time_value_to", 0)
+                        "time_value_to",
+                        description=_suggested(point.get("time_value_to")),
                     ): int,
                 }
             ),
