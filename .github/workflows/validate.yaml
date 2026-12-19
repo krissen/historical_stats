@@ -24,3 +24,6 @@ jobs:
         uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa  # main 2026-06-08
         with:
           category: integration
+          # The integration has no icon in the home-assistant/brands repo yet,
+          # so only the brands check is skipped. Every other check stays on.
+          ignore: brands
