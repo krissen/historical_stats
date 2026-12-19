@@ -1,16 +1,19 @@
-name: "Validate"
+name: "Labels"
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, labeled, unlabeled, synchronize]
 
 jobs:
   validate-labels:
     name: With PR label action
     runs-on: ubuntu-latest
+    # The check only reads the PR labels; it needs no write access.
+    permissions:
+      pull-requests: read
     steps:
-      # pull_request_target only reads the PR metadata; this workflow must
-      # never check out or run code from the pull request.
+      # Reads labels from the event payload only: never check out or run code
+      # from the pull request here.
       - name: PR Label Validation
         uses: jesusvasquez333/verify-pr-label-action@657d111bbbe13e22bbd55870f1813c699bde1401  # v1.4.0
         with:
