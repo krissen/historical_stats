@@ -2,38 +2,10 @@
 
 import pytest
 import voluptuous as vol
-from homeassistant import config_entries
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.historical_stats.config_flow import STAT_TYPES
-from custom_components.historical_stats.const import DOMAIN
-
-
-@pytest.fixture
-def legacy_config_entry_setter(monkeypatch):
-    """Restore the pre-2025.12 OptionsFlow.config_entry setter.
-
-    Home Assistant removed the setter in 2025.12. With it patched back in, a
-    flow that still assigns ``self.config_entry`` in ``__init__`` gets past
-    that first defect and reaches the next one, so each bug can be proven on
-    its own line.
-    """
-    real = config_entries.OptionsFlow.config_entry
-
-    def _get(self):
-        try:
-            return real.fget(self)
-        except ValueError:
-            # Not initialised yet: fall back to the legacy assignment.
-            return self.__dict__["_legacy_config_entry"]
-
-    def _set(self, value):
-        self.__dict__["_legacy_config_entry"] = value
-
-    monkeypatch.setattr(
-        config_entries.OptionsFlow, "config_entry", property(_get, _set)
-    )
+from custom_components.historical_stats.const import DOMAIN, STAT_TYPES
 
 
 def _fields(schema):
@@ -57,7 +29,7 @@ async def _save(hass, result):
 async def test_options_flow_opens(
     recorder_mock, enable_custom_integrations, hass, make_entry
 ):
-    """Opening Configure works (issue #27, bug 1, then bug 2)."""
+    """Opening Configure works (issue #27)."""
     entry = make_entry(
         points=[{"stat_type": "min", "time_unit": "days", "time_value": 1}]
     )
@@ -66,20 +38,16 @@ async def test_options_flow_opens(
     assert result["step_id"] == "init"
 
 
-async def test_options_flow_does_not_need_config_entry_setter(
-    recorder_mock,
-    enable_custom_integrations,
-    hass,
-    make_entry,
-    legacy_config_entry_setter,
+async def test_init_form_field_order(
+    recorder_mock, enable_custom_integrations, hass, make_entry
 ):
-    """Bug 2: translations must not read config_entry.hass."""
+    """The init form keeps add, remove, edit, finish in that order."""
     entry = make_entry(
         points=[{"stat_type": "min", "time_unit": "days", "time_value": 1}]
     )
     result = await _open_options(hass, entry)
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "init"
+    fields = [key.schema for key in result["data_schema"].schema]
+    assert fields == ["add_point", "remove_indices", "edit_index", "finish"]
 
 
 async def test_remove_multiple_points(
@@ -184,7 +152,7 @@ def _form_input(schema, **overrides):
             data[marker.schema] = default() if callable(default) else default
         elif (
             isinstance(marker.description, dict)
-            and "suggested_value" in marker.description
+            and marker.description.get("suggested_value") is not None
         ):
             data[marker.schema] = marker.description["suggested_value"]
     data.update(overrides)

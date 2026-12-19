@@ -1,7 +1,8 @@
 DOMAIN = "historical_stats"
 PLATFORMS = ["sensor"]
 
-# Time units supported by measurement points, in display order.
+# Available statistic types and time units, in display order.
+STAT_TYPES = ["value_at", "min", "max", "mean", "total", "sum"]
 TIME_UNITS = ["minutes", "hours", "days", "weeks", "months", "years", "all"]
 
 STATE_OK = "OK"

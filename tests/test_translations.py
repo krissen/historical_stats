@@ -6,8 +6,7 @@ from pathlib import Path
 import pytest
 from homeassistant.generated.languages import LANGUAGES
 
-from custom_components.historical_stats.config_flow import STAT_TYPES
-from custom_components.historical_stats.const import TIME_UNITS
+from custom_components.historical_stats.const import STAT_TYPES, TIME_UNITS
 
 TRANSLATIONS_DIR = (
     Path(__file__).parent.parent

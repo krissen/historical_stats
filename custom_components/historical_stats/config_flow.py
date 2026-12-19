@@ -8,15 +8,7 @@ from homeassistant.helpers.selector import (
     SelectSelector,
 )
 
-from .const import DOMAIN, TIME_UNITS
-
-# Available statistic types
-STAT_TYPES = ["value_at", "min", "max", "mean", "total", "sum"]
-
-
-def _suggested(value):
-    """Pre-fill a form field with a stored value, without making it a default."""
-    return {"suggested_value": value} if value is not None else {}
+from .const import DOMAIN, STAT_TYPES, TIME_UNITS
 
 
 def _stat_type_selector(*, multiple=False):
@@ -136,7 +128,6 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
         # config_entry is a read-only property on OptionsFlow since HA 2025.12;
         # the base class resolves it from the flow handler.
         self.points = list(config_entry.options.get("points", []))
-        self._current_step = "init"
         self._edit_index = None
 
     async def async_step_init(self, user_input=None):
@@ -151,7 +142,6 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
         ]
         schema_fields = {
             vol.Optional("add_point", default=False): bool,
-            vol.Optional("finish", default=True): bool,
         }
         # Only offer point selection when there is at least one point.
         if choices:
@@ -161,6 +151,7 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
             schema_fields[vol.Optional("edit_index")] = SelectSelector(
                 {"options": choices, "multiple": False}
             )
+        schema_fields[vol.Optional("finish", default=True)] = bool
         schema = vol.Schema(schema_fields)
         if user_input:
             # Handle remove (can remove multiple indices); sort numerically so
@@ -244,11 +235,11 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
                     vol.Optional("time_value", default=point.get("time_value", 1)): int,
                     vol.Optional(
                         "time_unit_to",
-                        description=_suggested(point.get("time_unit_to")),
+                        description={"suggested_value": point.get("time_unit_to")},
                     ): _time_unit_selector(),
                     vol.Optional(
                         "time_value_to",
-                        description=_suggested(point.get("time_value_to")),
+                        description={"suggested_value": point.get("time_value_to")},
                     ): int,
                 }
             ),
