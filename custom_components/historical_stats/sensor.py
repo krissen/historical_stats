@@ -1,20 +1,24 @@
 """Sensor platform providing configurable historical statistics."""
 
-from datetime import datetime, timedelta, timezone
-from dateutil.relativedelta import relativedelta
-from homeassistant.components.recorder.statistics import statistics_during_period
+import logging
+from datetime import UTC, datetime, timedelta
 
 import homeassistant.util.dt as dt_util
+from dateutil.relativedelta import relativedelta
 from homeassistant.components.recorder.history import get_significant_states
+from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.const import STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers.event import async_track_time_interval
-
-from .const import STATE_ERROR, STATE_NO_DATA, STATE_OK
+from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import slugify
 
+from .const import STATE_ERROR, STATE_NO_DATA, STATE_OK
+
+_LOGGER = logging.getLogger(__name__)
+
 # Earliest possible date for "all history" calculations.
-HA_START = datetime(2013, 11, 1, tzinfo=timezone.utc)
+HA_START = datetime(2013, 11, 1, tzinfo=UTC)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -31,8 +35,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     name = f"Historical statistics for {friendly_name}"
 
     async_add_entities(
-        [HistoricalStatsSensor(hass, name, entity_id, points, update_interval)],
-        update_before_add=True,
+        [HistoricalStatsSensor(hass, name, entity_id, points, update_interval)]
     )
 
 
@@ -95,12 +98,13 @@ class HistoricalStatsSensor(SensorEntity):
         status = STATE_OK
 
         # Iterate over configured measurement points
-        for i, point in enumerate(self._points, 1):
+        for point in self._points:
             stat_type = point["stat_type"]
             unit = point.get("time_unit", "days")
             value = int(point.get("time_value", 1))
             unit_to = point.get("time_unit_to")
-            value_to = int(point.get("time_value_to", 0))
+            # Options saved through the flow can hold None for the end time.
+            value_to = int(point.get("time_value_to") or 0)
 
             from_prefix = "full" if unit == "all" else f"{unit}_{value}"
             if unit_to:
@@ -109,12 +113,14 @@ class HistoricalStatsSensor(SensorEntity):
             else:
                 prefix = from_prefix
             label = f"{prefix}_{stat_type}"
+            missing = False
 
             try:
-                if unit == "all":
-                    start = HA_START
-                else:
-                    start = now - self._delta_from_unit(unit, value)
+                start = (
+                    HA_START
+                    if unit == "all"
+                    else now - self._delta_from_unit(unit, value)
+                )
 
                 end = now - self._delta_from_unit(unit_to, value_to) if unit_to else now
 
@@ -130,59 +136,63 @@ class HistoricalStatsSensor(SensorEntity):
                         attrs[f"{label}_ts_human"] = dt_util.as_local(
                             found.last_changed
                         ).strftime("%Y-%m-%d %H:%M:%S")
+                        # Keep the recorded value, but report missing data.
+                        missing = found.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
                     else:
                         attrs[label] = STATE_UNKNOWN
-                    continue
-
-                states = await self._get_states_interval(start, end)
-                numeric_states = [
-                    (float(s.state), s) for s in states if self._is_number(s.state)
-                ]
-                values_only = [val for val, _ in numeric_states]
-
-                if not numeric_states:
-                    # Try long-term statistics if states were purged
-                    fallback = await self._stats_fallback(stat_type, start, end)
-                    if fallback is not None:
-                        attrs[label] = fallback
-                        if fallback is STATE_UNKNOWN and status == STATE_OK:
-                            status = STATE_NO_DATA
-                        continue
-                    attrs[label] = STATE_UNKNOWN
-                    if status == STATE_OK:
-                        status = STATE_NO_DATA
-                    continue
-
-                if stat_type == "min":
-                    min_val, min_state = min(numeric_states, key=lambda x: x[0])
-                    attrs[label] = min_val
-                    attrs[f"{label}_ts"] = min_state.last_changed.isoformat()
-                    attrs[f"{label}_ts_human"] = dt_util.as_local(
-                        min_state.last_changed
-                    ).strftime("%Y-%m-%d %H:%M:%S")
-                elif stat_type == "max":
-                    max_val, max_state = max(numeric_states, key=lambda x: x[0])
-                    attrs[label] = max_val
-                    attrs[f"{label}_ts"] = max_state.last_changed.isoformat()
-                    attrs[f"{label}_ts_human"] = dt_util.as_local(
-                        max_state.last_changed
-                    ).strftime("%Y-%m-%d %H:%M:%S")
-                elif stat_type == "mean":
-                    attrs[label] = sum(values_only) / len(values_only)
-                elif stat_type == "total":
-                    attrs[label] = (
-                        values_only[-1] - values_only[0]
-                        if len(values_only) >= 2
-                        else STATE_UNKNOWN
-                    )
-                elif stat_type == "sum":
-                    attrs[label] = sum(values_only)
+                        missing = True
                 else:
-                    attrs[label] = STATE_UNKNOWN
+                    states = await self._get_states_interval(start, end)
+                    numeric_states = [
+                        (float(s.state), s) for s in states if self._is_number(s.state)
+                    ]
+                    values_only = [val for val, _ in numeric_states]
+
+                    if not numeric_states:
+                        # Try long-term statistics if states were purged
+                        fallback = await self._stats_fallback(stat_type, start, end)
+                        if fallback is not None:
+                            attrs[label] = fallback
+                            missing = fallback == STATE_UNKNOWN
+                        else:
+                            attrs[label] = STATE_UNKNOWN
+                            missing = True
+                    elif stat_type == "min":
+                        min_val, min_state = min(numeric_states, key=lambda x: x[0])
+                        attrs[label] = min_val
+                        attrs[f"{label}_ts"] = min_state.last_changed.isoformat()
+                        attrs[f"{label}_ts_human"] = dt_util.as_local(
+                            min_state.last_changed
+                        ).strftime("%Y-%m-%d %H:%M:%S")
+                    elif stat_type == "max":
+                        max_val, max_state = max(numeric_states, key=lambda x: x[0])
+                        attrs[label] = max_val
+                        attrs[f"{label}_ts"] = max_state.last_changed.isoformat()
+                        attrs[f"{label}_ts_human"] = dt_util.as_local(
+                            max_state.last_changed
+                        ).strftime("%Y-%m-%d %H:%M:%S")
+                    elif stat_type == "mean":
+                        attrs[label] = sum(values_only) / len(values_only)
+                    elif stat_type == "total":
+                        if len(values_only) >= 2:
+                            attrs[label] = values_only[-1] - values_only[0]
+                        else:
+                            attrs[label] = STATE_UNKNOWN
+                            missing = True
+                    elif stat_type == "sum":
+                        attrs[label] = sum(values_only)
+                    else:
+                        attrs[label] = STATE_UNKNOWN
+                        missing = True
             except Exception:
+                # Keep ERROR: it must never be downgraded to NO_DATA or OK.
                 status = STATE_ERROR
                 attrs[label] = STATE_UNKNOWN
+                _LOGGER.exception("Error calculating %s for %s", label, self._entity_id)
                 continue
+
+            if missing and status == STATE_OK:
+                status = STATE_NO_DATA
 
         self._attr_extra_state_attributes = attrs
         self._attr_native_value = status
@@ -195,18 +205,18 @@ class HistoricalStatsSensor(SensorEntity):
 
     async def _get_states_interval(self, start, end):
         """Return all recorded states in interval."""
-        return (
-            await self.hass.async_add_executor_job(
-                get_significant_states,
-                self.hass,
-                start,
-                end,
-                [self._entity_id],
-                None,
-                True,
-                False,
-            )
-        )[self._entity_id]
+        states = await get_instance(self.hass).async_add_executor_job(
+            get_significant_states,
+            self.hass,
+            start,
+            end,
+            [self._entity_id],
+            None,
+            True,
+            False,
+        )
+        # Home Assistant omits entities without states from the result.
+        return states.get(self._entity_id, [])
 
     @staticmethod
     def _is_number(val):
@@ -228,7 +238,7 @@ class HistoricalStatsSensor(SensorEntity):
         if stat_type not in {"min", "max", "mean"}:
             return None
 
-        stats = await self.hass.async_add_executor_job(
+        stats = await get_instance(self.hass).async_add_executor_job(
             statistics_during_period,
             self.hass,
             start,

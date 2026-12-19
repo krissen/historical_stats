@@ -60,21 +60,27 @@
       }
     }
   },
-  "stat_type": {
-    "value_at": "Verdi ved",
-    "min": "Minimum",
-    "max": "Maksimum",
-    "mean": "Gjennomsnitt",
-    "total": "Total endring",
-    "sum": "Sum"
-  },
-  "time_unit": {
-    "minutes": "Minutter siden",
-    "hours": "Timer siden",
-    "days": "Dager siden",
-    "weeks": "Uker siden",
-    "months": "Måneder siden",
-    "years": "For år siden",
-    "all": "All tid"
+  "selector": {
+    "stat_type": {
+      "options": {
+        "value_at": "Verdi ved",
+        "min": "Minimum",
+        "max": "Maksimum",
+        "mean": "Gjennomsnitt",
+        "total": "Total endring",
+        "sum": "Sum"
+      }
+    },
+    "time_unit": {
+      "options": {
+        "minutes": "Minutter siden",
+        "hours": "Timer siden",
+        "days": "Dager siden",
+        "weeks": "Uker siden",
+        "months": "Måneder siden",
+        "years": "For år siden",
+        "all": "All tid"
+      }
+    }
   }
 }

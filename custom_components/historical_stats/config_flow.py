@@ -7,12 +7,31 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     SelectSelector,
 )
-from homeassistant.helpers import translation
 
-from .const import DOMAIN
+from .const import DOMAIN, STAT_TYPES, TIME_UNITS
 
-# Available statistic types
-STAT_TYPES = ["value_at", "min", "max", "mean", "total", "sum"]
+
+def _stat_type_selector(*, multiple=False):
+    """Return a statistic type selector; the frontend translates the options."""
+    return SelectSelector(
+        {
+            "options": STAT_TYPES,
+            "translation_key": "stat_type",
+            "multiple": multiple,
+            "mode": "dropdown",
+        }
+    )
+
+
+def _time_unit_selector():
+    """Return a time unit selector; the frontend translates the options."""
+    return SelectSelector(
+        {
+            "options": TIME_UNITS,
+            "translation_key": "time_unit",
+            "mode": "dropdown",
+        }
+    )
 
 
 class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -21,28 +40,6 @@ class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self):
         self.data = {}
         self.measure_points = []
-        self.stat_type_labels = {}
-        self.time_units = {}
-        self._translations_loaded = False
-
-    async def _async_setup_translations(self):
-        """Load translations based on the configured language."""
-        if self._translations_loaded:
-            return
-        lang = self.hass.config.language
-        stat_type_strings = await translation.async_get_translations(
-            self.hass, lang, "stat_type", integrations=[DOMAIN]
-        )
-        time_unit_strings = await translation.async_get_translations(
-            self.hass, lang, "time_unit", integrations=[DOMAIN]
-        )
-        self.stat_type_labels = {
-            key.split(".")[-1]: value for key, value in stat_type_strings.items()
-        }
-        self.time_units = {
-            key.split(".")[-1]: value for key, value in time_unit_strings.items()
-        }
-        self._translations_loaded = True
 
     async def async_step_user(self, user_input=None):
         errors = {}
@@ -69,7 +66,6 @@ class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_add_point(self, user_input=None):
         """Add a new measurement point, allowing multiselect for stat_types."""
         errors = {}
-        await self._async_setup_translations()
         if user_input is not None:
             selected_types = user_input["stat_types"]
             time_unit = user_input["time_unit"]
@@ -106,35 +102,12 @@ class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="add_point",
             data_schema=vol.Schema(
                 {
-                    vol.Required("stat_types", default=["min", "max"]): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.stat_type_labels[v]}
-                                for v in STAT_TYPES
-                            ],
-                            "multiple": True,
-                            "mode": "dropdown",
-                        }
-                    ),
-                    vol.Required("time_unit", default="days"): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.time_units[v]}
-                                for v in self.time_units
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
+                    vol.Required(
+                        "stat_types", default=["min", "max"]
+                    ): _stat_type_selector(multiple=True),
+                    vol.Required("time_unit", default="days"): _time_unit_selector(),
                     vol.Optional("time_value", default=1): int,
-                    vol.Optional("time_unit_to"): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.time_units[v]}
-                                for v in self.time_units
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
+                    vol.Optional("time_unit_to"): _time_unit_selector(),
                     vol.Optional("time_value_to", default=0): int,
                     vol.Optional("add_another", default=False): bool,
                 }
@@ -152,38 +125,14 @@ class HistoricalStatsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, config_entry):
-        self.config_entry = config_entry
-        # Copy list so we can edit before saving
+        # config_entry is a read-only property on OptionsFlow since HA 2025.12;
+        # the base class resolves it from the flow handler.
         self.points = list(config_entry.options.get("points", []))
-        self._current_step = "init"
         self._edit_index = None
-        self.stat_type_labels = {}
-        self.time_units = {}
-        self._translations_loaded = False
-
-    async def _async_setup_translations(self):
-        """Load translations based on the configured language."""
-        if self._translations_loaded:
-            return
-        lang = self.config_entry.hass.config.language
-        stat_type_strings = await translation.async_get_translations(
-            self.config_entry.hass, lang, "stat_type", integrations=[DOMAIN]
-        )
-        time_unit_strings = await translation.async_get_translations(
-            self.config_entry.hass, lang, "time_unit", integrations=[DOMAIN]
-        )
-        self.stat_type_labels = {
-            key.split(".")[-1]: value for key, value in stat_type_strings.items()
-        }
-        self.time_units = {
-            key.split(".")[-1]: value for key, value in time_unit_strings.items()
-        }
-        self._translations_loaded = True
 
     async def async_step_init(self, user_input=None):
         """Show current points and options to add/remove."""
         errors = {}
-        await self._async_setup_translations()
         point_labels = [
             f"{i + 1}: {point['stat_type']} {point.get('time_value', '')} {point.get('time_unit', '')}"
             for i, point in enumerate(self.points)
@@ -191,26 +140,26 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
         choices = [
             {"value": str(i), "label": lbl} for i, lbl in enumerate(point_labels)
         ]
-        schema = vol.Schema(
-            {
-                vol.Optional("add_point", default=False): bool,
-                vol.Optional("remove_indices", default=[]): SelectSelector(
-                    {"options": choices, "multiple": True, "mode": "list"}
-                )
-                if choices
-                else [],
-                vol.Optional("edit_index"): SelectSelector(
-                    {"options": choices, "multiple": False}
-                )
-                if choices
-                else str,
-                vol.Optional("finish", default=True): bool,
-            }
-        )
+        schema_fields = {
+            vol.Optional("add_point", default=False): bool,
+        }
+        # Only offer point selection when there is at least one point.
+        if choices:
+            schema_fields[vol.Optional("remove_indices", default=[])] = SelectSelector(
+                {"options": choices, "multiple": True, "mode": "list"}
+            )
+            schema_fields[vol.Optional("edit_index")] = SelectSelector(
+                {"options": choices, "multiple": False}
+            )
+        schema_fields[vol.Optional("finish", default=True)] = bool
+        schema = vol.Schema(schema_fields)
         if user_input:
-            # Handle remove (can remove multiple indices)
+            # Handle remove (can remove multiple indices); sort numerically so
+            # that "10" is removed before "9".
             if user_input.get("remove_indices"):
-                for idx_str in sorted(user_input["remove_indices"], reverse=True):
+                for idx_str in sorted(
+                    user_input["remove_indices"], key=int, reverse=True
+                ):
                     idx = int(idx_str)
                     if 0 <= idx < len(self.points):
                         self.points.pop(idx)
@@ -246,7 +195,6 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
     async def async_step_add_point(self, user_input=None):
         """Add new measurement point."""
         errors = {}
-        await self._async_setup_translations()
         if user_input is not None:
             self.points.append(user_input)
             return await self.async_step_init()
@@ -254,34 +202,12 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
             step_id="add_point",
             data_schema=vol.Schema(
                 {
-                    vol.Required("stat_type", default="value_at"): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.stat_type_labels[v]}
-                                for v in STAT_TYPES
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
-                    vol.Required("time_unit", default="days"): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.time_units[v]}
-                                for v in self.time_units
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
+                    vol.Required(
+                        "stat_type", default="value_at"
+                    ): _stat_type_selector(),
+                    vol.Required("time_unit", default="days"): _time_unit_selector(),
                     vol.Optional("time_value", default=1): int,
-                    vol.Optional("time_unit_to"): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.time_units[v]}
-                                for v in self.time_units
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
+                    vol.Optional("time_unit_to"): _time_unit_selector(),
                     vol.Optional("time_value_to", default=0): int,
                 }
             ),
@@ -291,7 +217,6 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
     async def async_step_edit_point(self, user_input=None):
         """Edit an existing measurement point."""
         errors = {}
-        await self._async_setup_translations()
         point = self.points[self._edit_index]
         if user_input is not None:
             self.points[self._edit_index] = user_input
@@ -303,38 +228,18 @@ class HistoricalStatsOptionsFlow(config_entries.OptionsFlow):
                 {
                     vol.Required(
                         "stat_type", default=point["stat_type"]
-                    ): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.stat_type_labels[v]}
-                                for v in STAT_TYPES
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
+                    ): _stat_type_selector(),
                     vol.Required(
                         "time_unit", default=point.get("time_unit", "days")
-                    ): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.time_units[v]}
-                                for v in self.time_units
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
+                    ): _time_unit_selector(),
                     vol.Optional("time_value", default=point.get("time_value", 1)): int,
-                    vol.Optional("time_unit_to"): SelectSelector(
-                        {
-                            "options": [
-                                {"value": v, "label": self.time_units[v]}
-                                for v in self.time_units
-                            ],
-                            "mode": "dropdown",
-                        }
-                    ),
                     vol.Optional(
-                        "time_value_to", default=point.get("time_value_to", 0)
+                        "time_unit_to",
+                        description={"suggested_value": point.get("time_unit_to")},
+                    ): _time_unit_selector(),
+                    vol.Optional(
+                        "time_value_to",
+                        description={"suggested_value": point.get("time_value_to")},
                     ): int,
                 }
             ),

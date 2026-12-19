@@ -60,21 +60,27 @@
       }
     }
   },
-  "stat_type": {
-    "value_at": "Värde vid",
-    "min": "Minsta",
-    "max": "Högsta",
-    "mean": "Medelvärde",
-    "total": "Total förändring",
-    "sum": "Summa"
-  },
-  "time_unit": {
-    "minutes": "Minuter sedan",
-    "hours": "Timmar sedan",
-    "days": "Dagar sedan",
-    "weeks": "Veckor sedan",
-    "months": "Månader sedan",
-    "years": "För år sedan",
-    "all": "Någonsin"
+  "selector": {
+    "stat_type": {
+      "options": {
+        "value_at": "Värde vid",
+        "min": "Minsta",
+        "max": "Högsta",
+        "mean": "Medelvärde",
+        "total": "Total förändring",
+        "sum": "Summa"
+      }
+    },
+    "time_unit": {
+      "options": {
+        "minutes": "Minuter sedan",
+        "hours": "Timmar sedan",
+        "days": "Dagar sedan",
+        "weeks": "Veckor sedan",
+        "months": "Månader sedan",
+        "years": "För år sedan",
+        "all": "Någonsin"
+      }
+    }
   }
 }

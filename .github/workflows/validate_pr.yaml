@@ -1,19 +1,30 @@
-name: "Validate"
+name: "Labels"
 
 on:
-  pull_request_target:
-   types: [opened, labeled, unlabeled, synchronize]
+  pull_request:
+    types: [opened, labeled, unlabeled, synchronize]
 
 jobs:
   validate-labels:
-    name: With PR label action
+    name: Check PR labels
     runs-on: ubuntu-latest
+    # Reads the labels from the event payload; no API access is needed.
+    permissions: {}
     steps:
-      - name: PR Label Validation
-        uses: jesusvasquez333/verify-pr-label-action@v1.4.0
-        with:
-          github-token: '${{ secrets.GITHUB_TOKEN }}'
-          valid-labels: 'bug, enhancement'
-          invalid-labels: 'help wanted, invalid, question'
-          pull-request-number: '${{ github.event.pull_request.number }}'
-          disable-reviews: true
+      - name: Validate labels
+        env:
+          # Labels are passed as JSON through the environment, never
+          # interpolated into the script text.
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          if [ "$(jq 'any(. == "bug" or . == "enhancement")' <<< "$LABELS")" != "true" ]; then
+            echo "::error::Add at least one of the labels: bug, enhancement."
+            exit 1
+          fi
+          forbidden=$(jq -r 'map(select(. == "help wanted" or . == "invalid" or . == "question")) | join(", ")' <<< "$LABELS")
+          if [ -n "$forbidden" ]; then
+            echo "::error::Remove the labels that must not be used: $forbidden."
+            exit 1
+          fi
+          echo "Labels OK: $(jq -r 'join(", ")' <<< "$LABELS")"
