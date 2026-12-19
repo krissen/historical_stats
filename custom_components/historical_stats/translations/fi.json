@@ -60,21 +60,27 @@
       }
     }
   },
-  "stat_type": {
-    "value_at": "Arvo ajassa",
-    "min": "Minimi",
-    "max": "Maksimi",
-    "mean": "Keskiarvo",
-    "total": "Kokonaissmuutos",
-    "sum": "Summa"
-  },
-  "time_unit": {
-    "minutes": "Minuuttia sitten",
-    "hours": "Tuntia sitten",
-    "days": "Päivää sitten",
-    "weeks": "Viikkoa sitten",
-    "months": "Kuukautta sitten",
-    "years": "Vuotta sitten",
-    "all": "Kaikki ajat"
+  "selector": {
+    "stat_type": {
+      "options": {
+        "value_at": "Arvo ajassa",
+        "min": "Minimi",
+        "max": "Maksimi",
+        "mean": "Keskiarvo",
+        "total": "Kokonaissmuutos",
+        "sum": "Summa"
+      }
+    },
+    "time_unit": {
+      "options": {
+        "minutes": "Minuuttia sitten",
+        "hours": "Tuntia sitten",
+        "days": "Päivää sitten",
+        "weeks": "Viikkoa sitten",
+        "months": "Kuukautta sitten",
+        "years": "Vuotta sitten",
+        "all": "Kaikki ajat"
+      }
+    }
   }
 }

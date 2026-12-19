@@ -60,21 +60,27 @@
       }
     }
   },
-  "stat_type": {
-    "value_at": "Værdi på",
-    "min": "Minimum",
-    "max": "Maksimum",
-    "mean": "Gennemsnit",
-    "total": "Total ændring",
-    "sum": "Sum"
-  },
-  "time_unit": {
-    "minutes": "Minutter siden",
-    "hours": "Timer siden",
-    "days": "Dage siden",
-    "weeks": "Uger siden",
-    "months": "Måneder siden",
-    "years": "For år siden",
-    "all": "Al tid"
+  "selector": {
+    "stat_type": {
+      "options": {
+        "value_at": "Værdi på",
+        "min": "Minimum",
+        "max": "Maksimum",
+        "mean": "Gennemsnit",
+        "total": "Total ændring",
+        "sum": "Sum"
+      }
+    },
+    "time_unit": {
+      "options": {
+        "minutes": "Minutter siden",
+        "hours": "Timer siden",
+        "days": "Dage siden",
+        "weeks": "Uger siden",
+        "months": "Måneder siden",
+        "years": "For år siden",
+        "all": "Al tid"
+      }
+    }
   }
 }

@@ -96,7 +96,7 @@ def find_used_keys_in_py():
 
 
 def scan_missing():
-    master, master_flat, missing_per_lang, redundant_per_lang = (
+    _master, master_flat, missing_per_lang, redundant_per_lang = (
         find_missing_and_redundant()
     )
 
@@ -135,7 +135,7 @@ def scan_missing():
 
 
 def gen_translation_json():
-    master, master_flat, missing_per_lang, _ = find_missing_and_redundant()
+    _master, master_flat, missing_per_lang, _ = find_missing_and_redundant()
     output = defaultdict(dict)
     for lang, keys in missing_per_lang.items():
         for key in keys:
@@ -176,10 +176,9 @@ def update_with_translation(json_path, force=False):
             if key not in data_flat:
                 data_flat[key] = val
                 count_new += 1
-            elif force:
-                if data_flat[key] != val:
-                    data_flat[key] = val
-                    count_updated += 1
+            elif force and data_flat[key] != val:
+                data_flat[key] = val
+                count_updated += 1
         if count_new or (force and count_updated):
             # Save again as nested JSON
             save_json(loc_file, unflatten(data_flat))
@@ -195,7 +194,7 @@ def update_with_translation(json_path, force=False):
 
 
 def delete_redundant():
-    _, master_flat, _, redundant_per_lang = find_missing_and_redundant()
+    _, master_flat, _, _redundant_per_lang = find_missing_and_redundant()
     files = sorted([f for f in TRANSLATIONS_DIR.glob("*.json")])
     total_removed = 0
     for file in files:
@@ -226,7 +225,7 @@ if __name__ == "__main__":
     force = False
     args = sys.argv[1:]
 
-    for i, arg in enumerate(args):
+    for arg in args:
         arg_l = arg.lower()
         if arg_l in ("scan", "gen", "update", "clean"):
             cmds.append(arg_l)

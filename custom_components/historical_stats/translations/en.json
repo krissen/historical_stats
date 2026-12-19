@@ -61,21 +61,27 @@
             }
         }
     },
-    "stat_type": {
-        "value_at": "Value at",
-        "min": "Minimum",
-        "max": "Maximum",
-        "mean": "Mean",
-        "total": "Total change",
-        "sum": "Sum"
-    },
-    "time_unit": {
-        "minutes": "Minutes ago",
-        "hours": "Hours ago",
-        "days": "Days ago",
-        "weeks": "Weeks ago",
-        "months": "Months ago",
-        "years": "Years ago",
-        "all": "All time"
+    "selector": {
+        "stat_type": {
+            "options": {
+                "value_at": "Value at",
+                "min": "Minimum",
+                "max": "Maximum",
+                "mean": "Mean",
+                "total": "Total change",
+                "sum": "Sum"
+            }
+        },
+        "time_unit": {
+            "options": {
+                "minutes": "Minutes ago",
+                "hours": "Hours ago",
+                "days": "Days ago",
+                "weeks": "Weeks ago",
+                "months": "Months ago",
+                "years": "Years ago",
+                "all": "All time"
+            }
+        }
     }
 }
