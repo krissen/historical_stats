@@ -30,9 +30,7 @@ def sort_manifest(data: dict) -> dict:
 
 def set_version(data: dict, version: str) -> dict:
     """Return the manifest with version set and all keys sorted."""
-    data = {key: value for key, value in data.items() if key != "version"}
-    data["version"] = version
-    return sort_manifest(data)
+    return sort_manifest({**data, "version": version})
 
 
 def main() -> None:
