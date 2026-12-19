@@ -1,0 +1,14 @@
+# Test dependencies for historical_stats
+#
+# Pinned exact for reproducible CI: a floating "latest" release periodically
+# broke CI with no change on our side.
+#
+# pytest-homeassistant-custom-component is version-locked to a specific Home
+# Assistant release and pins the whole matching pytest stack (pytest,
+# pytest-cov, pytest-asyncio, ...) transitively. Bumping this single pin is
+# how we adopt a new HA -- do NOT add explicit pytest/pytest-cov pins here,
+# they would conflict with the exact versions this package requires.
+pytest-homeassistant-custom-component==0.13.375
+
+# Linter/formatter used by the test workflow (and locally).
+ruff==0.17.8
