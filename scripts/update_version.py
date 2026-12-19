@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Update the manifest version for release packaging.
 
-This script sets the ``version`` key in ``manifest.json`` to the
-value provided on the command line. Existing version entries are
-removed and the key is inserted after ``name`` and before
-``codeowners`` as required by Home Assistant's manifest format.
+This script sets the ``version`` key in ``manifest.json`` to the value
+provided on the command line. The manifest is written back in the order
+Home Assistant requires: ``domain`` and ``name`` first, then every other
+key alphabetically (so ``version`` comes after ``requirements``).
 """
 
 import json
 import sys
-from collections import OrderedDict
 from pathlib import Path
 
 MANIFEST_PATH = (
@@ -18,6 +17,22 @@ MANIFEST_PATH = (
     / "historical_stats"
     / "manifest.json"
 )
+
+
+def sort_manifest(data: dict) -> dict:
+    """Return the manifest with domain/name first and the rest alphabetical."""
+    ordered = {key: data[key] for key in ("domain", "name") if key in data}
+    for key in sorted(data):
+        if key not in ordered:
+            ordered[key] = data[key]
+    return ordered
+
+
+def set_version(data: dict, version: str) -> dict:
+    """Return the manifest with version set and all keys sorted."""
+    data = {key: value for key, value in data.items() if key != "version"}
+    data["version"] = version
+    return sort_manifest(data)
 
 
 def main() -> None:
@@ -30,24 +45,8 @@ def main() -> None:
     # Load manifest JSON preserving key order
     data = json.loads(MANIFEST_PATH.read_text())
 
-    # Convert to list of pairs and remove any existing version key
-    items = [(k, v) for k, v in data.items() if k != "version"]
-
-    # Determine position after the "name" key
-    insert_at = 0
-    for i, (k, _) in enumerate(items):
-        if k == "name":
-            insert_at = i + 1
-            break
-
-    # Insert the version key at the correct position
-    items.insert(insert_at, ("version", version))
-
-    # Build an ordered dictionary from items
-    ordered = OrderedDict(items)
-
     # Write back with 2-space indentation and trailing newline
-    MANIFEST_PATH.write_text(json.dumps(ordered, indent=2) + "\n")
+    MANIFEST_PATH.write_text(json.dumps(set_version(data, version), indent=2) + "\n")
 
 
 if __name__ == "__main__":
