@@ -38,7 +38,14 @@ sensors or Python scripts did not seem to do the job either. Enter this integrat
 
 ## Installation
 
-### HACS
+### Marketplace (recommended, Home Assistant 2026.11+)
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=krissen&repository=historical_stats&category=integration)
+
+1. Select the button above, or go to **Settings** → **Marketplace** → **Add from link** and enter `krissen/historical_stats`. Adding a repository by link requires connecting GitHub; the Marketplace asks for it.
+2. Open **Historical statistics**, select **Install**, and continue with the setup.
+
+### HACS (Home Assistant 2026.10 and older)
 
 1. **Add custom repository** `https://github.com/krissen/historical_stats` of type `integration`
 2. **Add integration** `Historical statistics`
