@@ -8,7 +8,7 @@ from dateutil.relativedelta import relativedelta
 from homeassistant.components.recorder.history import get_significant_states
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.const import STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import slugify
@@ -136,6 +136,8 @@ class HistoricalStatsSensor(SensorEntity):
                         attrs[f"{label}_ts_human"] = dt_util.as_local(
                             found.last_changed
                         ).strftime("%Y-%m-%d %H:%M:%S")
+                        # Keep the recorded value, but report missing data.
+                        missing = found.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
                     else:
                         attrs[label] = STATE_UNKNOWN
                         missing = True

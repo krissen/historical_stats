@@ -8,7 +8,7 @@ from homeassistant.components.recorder.statistics import (
     StatisticMeanType,
     async_import_statistics,
 )
-from homeassistant.const import STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.util import dt as dt_util
 
 from custom_components.historical_stats.const import (
@@ -139,6 +139,27 @@ async def test_value_at(
     assert state.attributes["minutes_10_value_at"] == "new"
 
 
+@pytest.mark.parametrize("missing_state", [STATE_UNKNOWN, STATE_UNAVAILABLE])
+async def test_value_at_with_missing_state_is_no_data(
+    recorder_mock, enable_custom_integrations, hass, make_entry, freezer, missing_state
+):
+    """value_at treats unknown/unavailable as missing, keeping the value."""
+    base = dt_util.utcnow().replace(microsecond=0) + timedelta(hours=1)
+    freezer.move_to(base - timedelta(minutes=9))
+    await _record_states(hass, recorder_mock, missing_state)
+    freezer.move_to(base - timedelta(minutes=3))
+    await _record_states(hass, recorder_mock, "10")
+    freezer.move_to(base)
+
+    entry = make_entry(
+        points=[{"stat_type": "value_at", "time_unit": "minutes", "time_value": 10}]
+    )
+    state = await _setup(hass, entry)
+    assert state.state == STATE_NO_DATA
+    assert state.attributes["minutes_10_value_at"] == missing_state
+    assert state.attributes["minutes_10_value_at_ts"]
+
+
 async def test_none_time_value_to(
     recorder_mock, enable_custom_integrations, hass, make_entry, caplog
 ):
@@ -233,6 +254,23 @@ MATRIX = {
             "minutes_10_sum": 60.0,
             "minutes_10_total": 20.0,
             "minutes_10_value_at": "10",
+        },
+    },
+    "unknown_state": {
+        "recorded": [STATE_UNKNOWN],
+        "state": STATE_NO_DATA,
+        "attributes": ALL_UNKNOWN,
+    },
+    "unavailable_state": {
+        "recorded": [STATE_UNAVAILABLE],
+        "state": STATE_NO_DATA,
+        "attributes": {
+            **{
+                label: STATE_UNKNOWN
+                for stat_type, label in STAT_LABELS.items()
+                if stat_type != "value_at"
+            },
+            "minutes_10_value_at": STATE_UNAVAILABLE,
         },
     },
 }
