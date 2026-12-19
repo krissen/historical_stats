@@ -8,7 +8,7 @@ This project is a Home Assistant custom integration that provides flexible, conf
 
 ### Directory and File Handling
 
-- In the `custom_components/historical_stats/translations/` directory, only process the `en.json` file. All other files in this directory must be ignored.
+- In the `custom_components/historical_stats/translations/` directory, `en.json` is the master file. Structural changes (adding, moving or removing keys) must be made in every language file, but the wording of existing translations is never changed.
 
 ### Coding Principles
 

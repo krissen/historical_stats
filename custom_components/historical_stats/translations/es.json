@@ -60,21 +60,27 @@
       }
     }
   },
-  "stat_type": {
-    "value_at": "Valor en",
-    "min": "Mínimo",
-    "max": "Máximo",
-    "mean": "Promedio",
-    "total": "Cambio total",
-    "sum": "Suma"
-  },
-  "time_unit": {
-    "minutes": "Hace minutos",
-    "hours": "Hace horas",
-    "days": "Hace días",
-    "weeks": "Hace semanas",
-    "months": "Hace meses",
-    "years": "Hace años",
-    "all": "Todo el tiempo"
+  "selector": {
+    "stat_type": {
+      "options": {
+        "value_at": "Valor en",
+        "min": "Mínimo",
+        "max": "Máximo",
+        "mean": "Promedio",
+        "total": "Cambio total",
+        "sum": "Suma"
+      }
+    },
+    "time_unit": {
+      "options": {
+        "minutes": "Hace minutos",
+        "hours": "Hace horas",
+        "days": "Hace días",
+        "weeks": "Hace semanas",
+        "months": "Hace meses",
+        "years": "Hace años",
+        "all": "Todo el tiempo"
+      }
+    }
   }
 }

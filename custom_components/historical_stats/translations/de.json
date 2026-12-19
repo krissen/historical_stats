@@ -60,21 +60,27 @@
       }
     }
   },
-  "stat_type": {
-    "value_at": "Wert um",
-    "min": "Minimum",
-    "max": "Maximum",
-    "mean": "Mittelwert",
-    "total": "Gesamtänderung",
-    "sum": "Summe"
-  },
-  "time_unit": {
-    "minutes": "Vor Minuten",
-    "hours": "Vor Stunden",
-    "days": "Vor Tagen",
-    "weeks": "Vor Wochen",
-    "months": "Vor Monaten",
-    "years": "Vor Jahren",
-    "all": "Seit jeher"
+  "selector": {
+    "stat_type": {
+      "options": {
+        "value_at": "Wert um",
+        "min": "Minimum",
+        "max": "Maximum",
+        "mean": "Mittelwert",
+        "total": "Gesamtänderung",
+        "sum": "Summe"
+      }
+    },
+    "time_unit": {
+      "options": {
+        "minutes": "Vor Minuten",
+        "hours": "Vor Stunden",
+        "days": "Vor Tagen",
+        "weeks": "Vor Wochen",
+        "months": "Vor Monaten",
+        "years": "Vor Jahren",
+        "all": "Seit jeher"
+      }
+    }
   }
 }
