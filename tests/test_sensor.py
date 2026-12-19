@@ -1,7 +1,9 @@
 """Tests for the historical_stats sensor platform."""
 
 import logging
+from datetime import timedelta
 
+import pytest
 from homeassistant.components.recorder.statistics import (
     StatisticMeanType,
     async_import_statistics,
@@ -9,7 +11,13 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.util import dt as dt_util
 
-from custom_components.historical_stats.const import STATE_NO_DATA, STATE_OK
+from custom_components.historical_stats.const import (
+    STAT_TYPES,
+    STATE_ERROR,
+    STATE_NO_DATA,
+    STATE_OK,
+)
+from custom_components.historical_stats.sensor import HistoricalStatsSensor
 
 SOURCE_ENTITY = "sensor.source"
 
@@ -111,15 +119,24 @@ async def test_history_statistics(
     assert state.attributes["minutes_10_sum"] == 60.0
 
 
-async def test_value_at(recorder_mock, enable_custom_integrations, hass, make_entry):
-    """value_at returns the closest recorded state."""
-    await _record_states(hass, recorder_mock, "42")
+async def test_value_at(
+    recorder_mock, enable_custom_integrations, hass, make_entry, freezer
+):
+    """value_at returns the recorded state closest to the target time."""
+    base = dt_util.utcnow().replace(microsecond=0) + timedelta(hours=1)
+    freezer.move_to(base - timedelta(minutes=13))
+    await _record_states(hass, recorder_mock, "old")
+    freezer.move_to(base - timedelta(minutes=8))
+    await _record_states(hass, recorder_mock, "new")
+    freezer.move_to(base)
+
     entry = make_entry(
         points=[{"stat_type": "value_at", "time_unit": "minutes", "time_value": 10}]
     )
     state = await _setup(hass, entry)
     assert state.state == STATE_OK
-    assert state.attributes["minutes_10_value_at"] == "42"
+    # Target is base - 10 min: "new" (-8) is closer than "old" (-13).
+    assert state.attributes["minutes_10_value_at"] == "new"
 
 
 async def test_none_time_value_to(
@@ -165,3 +182,135 @@ async def test_reload_and_remove_entry(
         for state in hass.states.async_all("sensor")
         if state.entity_id.startswith("sensor.historical_stats_")
     ]
+
+
+# --- Matrix: statistic type x available data ------------------------------
+
+STAT_LABELS = {stat_type: f"minutes_10_{stat_type}" for stat_type in STAT_TYPES}
+STAT_POINTS = [
+    {"stat_type": stat_type, "time_unit": "minutes", "time_value": 10}
+    for stat_type in STAT_TYPES
+]
+ALL_UNKNOWN = {label: STATE_UNKNOWN for label in STAT_LABELS.values()}
+
+MATRIX = {
+    "no_history": {
+        "recorded": [],
+        "state": STATE_NO_DATA,
+        "attributes": ALL_UNKNOWN,
+    },
+    "non_numeric": {
+        "recorded": ["on"],
+        "state": STATE_NO_DATA,
+        "attributes": {
+            **{
+                label: STATE_UNKNOWN
+                for stat_type, label in STAT_LABELS.items()
+                if stat_type != "value_at"
+            },
+            "minutes_10_value_at": "on",
+        },
+    },
+    "one_value": {
+        "recorded": ["10"],
+        "state": STATE_NO_DATA,
+        "attributes": {
+            "minutes_10_min": 10.0,
+            "minutes_10_max": 10.0,
+            "minutes_10_mean": 10.0,
+            "minutes_10_sum": 10.0,
+            "minutes_10_total": STATE_UNKNOWN,
+            "minutes_10_value_at": "10",
+        },
+    },
+    "several_values": {
+        "recorded": ["10", "20", "30"],
+        "state": STATE_OK,
+        "attributes": {
+            "minutes_10_min": 10.0,
+            "minutes_10_max": 30.0,
+            "minutes_10_mean": 20.0,
+            "minutes_10_sum": 60.0,
+            "minutes_10_total": 20.0,
+            "minutes_10_value_at": "10",
+        },
+    },
+}
+
+
+@pytest.mark.parametrize("scenario", MATRIX, ids=list(MATRIX))
+async def test_stat_type_matrix(
+    recorder_mock, enable_custom_integrations, hass, make_entry, scenario
+):
+    """Every statistic type reports the expected state and attribute."""
+    case = MATRIX[scenario]
+    await _record_states(hass, recorder_mock, *case["recorded"])
+    state = await _setup(hass, make_entry(points=STAT_POINTS))
+    assert state.state == case["state"]
+    for label, expected in case["attributes"].items():
+        assert state.attributes[label] == expected, label
+
+
+@pytest.mark.parametrize(
+    ("stat_type", "recorded"),
+    [("value_at", []), ("total", ["10"])],
+)
+async def test_unknown_attribute_is_no_data(
+    recorder_mock, enable_custom_integrations, hass, make_entry, stat_type, recorded
+):
+    """A single point without usable data is NO_DATA, not OK."""
+    await _record_states(hass, recorder_mock, *recorded)
+    entry = make_entry(
+        points=[{"stat_type": stat_type, "time_unit": "days", "time_value": 1}]
+    )
+    state = await _setup(hass, entry)
+    assert state.state == STATE_NO_DATA
+    assert state.attributes[f"days_1_{stat_type}"] == STATE_UNKNOWN
+
+
+async def test_point_error_is_logged_and_others_computed(
+    recorder_mock, enable_custom_integrations, hass, make_entry, monkeypatch, caplog
+):
+    """A failing point gives ERROR, is logged, and does not stop the others."""
+    caplog.set_level(logging.ERROR)
+    real = HistoricalStatsSensor._stats_fallback
+
+    async def failing(self, stat_type, start, end):
+        if stat_type == "max":
+            raise RuntimeError("boom")
+        return await real(self, stat_type, start, end)
+
+    monkeypatch.setattr(HistoricalStatsSensor, "_stats_fallback", failing)
+    entry = make_entry(
+        points=[
+            {"stat_type": "max", "time_unit": "days", "time_value": 1},
+            {"stat_type": "min", "time_unit": "days", "time_value": 1},
+        ]
+    )
+    state = await _setup(hass, entry)
+    # The later NO_DATA point must not overwrite ERROR.
+    assert state.state == STATE_ERROR
+    assert state.attributes["days_1_min"] == STATE_UNKNOWN
+    assert "days_1_max" in caplog.text
+    assert SOURCE_ENTITY in caplog.text
+    assert "boom" in caplog.text
+
+
+async def test_one_query_per_point_at_startup(
+    recorder_mock, enable_custom_integrations, hass, make_entry, monkeypatch
+):
+    """The sensor is updated once when it is added, not twice."""
+    calls = []
+    real = HistoricalStatsSensor._get_states_interval
+
+    async def counting(self, start, end):
+        calls.append(self._entity_id)
+        return await real(self, start, end)
+
+    monkeypatch.setattr(HistoricalStatsSensor, "_get_states_interval", counting)
+    entry = make_entry(
+        points=[{"stat_type": "min", "time_unit": "days", "time_value": 1}]
+    )
+    state = await _setup(hass, entry)
+    assert len(calls) == 1
+    assert state.state == STATE_NO_DATA

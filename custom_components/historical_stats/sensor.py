@@ -1,5 +1,6 @@
 """Sensor platform providing configurable historical statistics."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 import homeassistant.util.dt as dt_util
@@ -13,6 +14,8 @@ from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import slugify
 
 from .const import STATE_ERROR, STATE_NO_DATA, STATE_OK
+
+_LOGGER = logging.getLogger(__name__)
 
 # Earliest possible date for "all history" calculations.
 HA_START = datetime(2013, 11, 1, tzinfo=UTC)
@@ -32,8 +35,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     name = f"Historical statistics for {friendly_name}"
 
     async_add_entities(
-        [HistoricalStatsSensor(hass, name, entity_id, points, update_interval)],
-        update_before_add=True,
+        [HistoricalStatsSensor(hass, name, entity_id, points, update_interval)]
     )
 
 
@@ -111,6 +113,7 @@ class HistoricalStatsSensor(SensorEntity):
             else:
                 prefix = from_prefix
             label = f"{prefix}_{stat_type}"
+            missing = False
 
             try:
                 start = (
@@ -135,57 +138,59 @@ class HistoricalStatsSensor(SensorEntity):
                         ).strftime("%Y-%m-%d %H:%M:%S")
                     else:
                         attrs[label] = STATE_UNKNOWN
-                    continue
-
-                states = await self._get_states_interval(start, end)
-                numeric_states = [
-                    (float(s.state), s) for s in states if self._is_number(s.state)
-                ]
-                values_only = [val for val, _ in numeric_states]
-
-                if not numeric_states:
-                    # Try long-term statistics if states were purged
-                    fallback = await self._stats_fallback(stat_type, start, end)
-                    if fallback is not None:
-                        attrs[label] = fallback
-                        if fallback is STATE_UNKNOWN and status == STATE_OK:
-                            status = STATE_NO_DATA
-                        continue
-                    attrs[label] = STATE_UNKNOWN
-                    if status == STATE_OK:
-                        status = STATE_NO_DATA
-                    continue
-
-                if stat_type == "min":
-                    min_val, min_state = min(numeric_states, key=lambda x: x[0])
-                    attrs[label] = min_val
-                    attrs[f"{label}_ts"] = min_state.last_changed.isoformat()
-                    attrs[f"{label}_ts_human"] = dt_util.as_local(
-                        min_state.last_changed
-                    ).strftime("%Y-%m-%d %H:%M:%S")
-                elif stat_type == "max":
-                    max_val, max_state = max(numeric_states, key=lambda x: x[0])
-                    attrs[label] = max_val
-                    attrs[f"{label}_ts"] = max_state.last_changed.isoformat()
-                    attrs[f"{label}_ts_human"] = dt_util.as_local(
-                        max_state.last_changed
-                    ).strftime("%Y-%m-%d %H:%M:%S")
-                elif stat_type == "mean":
-                    attrs[label] = sum(values_only) / len(values_only)
-                elif stat_type == "total":
-                    attrs[label] = (
-                        values_only[-1] - values_only[0]
-                        if len(values_only) >= 2
-                        else STATE_UNKNOWN
-                    )
-                elif stat_type == "sum":
-                    attrs[label] = sum(values_only)
+                        missing = True
                 else:
-                    attrs[label] = STATE_UNKNOWN
+                    states = await self._get_states_interval(start, end)
+                    numeric_states = [
+                        (float(s.state), s) for s in states if self._is_number(s.state)
+                    ]
+                    values_only = [val for val, _ in numeric_states]
+
+                    if not numeric_states:
+                        # Try long-term statistics if states were purged
+                        fallback = await self._stats_fallback(stat_type, start, end)
+                        if fallback is not None:
+                            attrs[label] = fallback
+                            missing = fallback == STATE_UNKNOWN
+                        else:
+                            attrs[label] = STATE_UNKNOWN
+                            missing = True
+                    elif stat_type == "min":
+                        min_val, min_state = min(numeric_states, key=lambda x: x[0])
+                        attrs[label] = min_val
+                        attrs[f"{label}_ts"] = min_state.last_changed.isoformat()
+                        attrs[f"{label}_ts_human"] = dt_util.as_local(
+                            min_state.last_changed
+                        ).strftime("%Y-%m-%d %H:%M:%S")
+                    elif stat_type == "max":
+                        max_val, max_state = max(numeric_states, key=lambda x: x[0])
+                        attrs[label] = max_val
+                        attrs[f"{label}_ts"] = max_state.last_changed.isoformat()
+                        attrs[f"{label}_ts_human"] = dt_util.as_local(
+                            max_state.last_changed
+                        ).strftime("%Y-%m-%d %H:%M:%S")
+                    elif stat_type == "mean":
+                        attrs[label] = sum(values_only) / len(values_only)
+                    elif stat_type == "total":
+                        if len(values_only) >= 2:
+                            attrs[label] = values_only[-1] - values_only[0]
+                        else:
+                            attrs[label] = STATE_UNKNOWN
+                            missing = True
+                    elif stat_type == "sum":
+                        attrs[label] = sum(values_only)
+                    else:
+                        attrs[label] = STATE_UNKNOWN
+                        missing = True
             except Exception:
+                # Keep ERROR: it must never be downgraded to NO_DATA or OK.
                 status = STATE_ERROR
                 attrs[label] = STATE_UNKNOWN
+                _LOGGER.exception("Error calculating %s for %s", label, self._entity_id)
                 continue
+
+            if missing and status == STATE_OK:
+                status = STATE_NO_DATA
 
         self._attr_extra_state_attributes = attrs
         self._attr_native_value = status
